@@ -1,0 +1,21 @@
+#! /bin/bash
+
+#interfaccia verso Switch2
+ip addr add 198.51.201.10/24 dev eth2
+ip link set eth2 up
+
+ip route add default via 198.51.201.1
+ip route add 198.51.200.0/22 via 198.51.201.254
+ip route add 10.250.0.0/24 via 198.51.201.254
+
+sleep 10
+
+# DNS_server
+
+/usr/sbin/named -u bind
+/usr/sbin/apachectl start
+
+cp /etc/webserver/index.html /var/www/html/index.html
+
+
+exit 0

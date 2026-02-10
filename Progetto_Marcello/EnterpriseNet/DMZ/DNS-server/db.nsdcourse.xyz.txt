@@ -1,0 +1,16 @@
+$TTL 3h
+@ IN SOA ns1.nsdcourse.xyz admin.nsdcourse.xyz. (
+1 ; Serial
+3h ; Refresh after 3 hours
+1h ; Retry after 1 hour
+1w ; Expire after 1 week
+1h ) ; Negative caching TTL of 1 day
+;▒
+
+@ IN NS ns1.nsdcourse.xyz.
+
+ns1 IN A 198.51.201.10
+www IN A 198.51.201.10
+
+$INCLUDE Knsdcourse.xyz.+014+40620.key
+$INCLUDE Knsdcourse.xyz.+014+52817.key

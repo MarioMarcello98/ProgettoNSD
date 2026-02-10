@@ -1,0 +1,5 @@
+zone "nsdcourse.xyz" {
+type master;
+file "/etc/bind/db.nsdcourse.xyz.signed";
+allow-update { none; };
+};

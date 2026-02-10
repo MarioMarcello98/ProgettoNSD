@@ -1,0 +1,25 @@
+#! /bin/bash
+
+#interfaccia verso switch3
+
+ip addr add 172.30.0.254/24 dev eth0
+ip link set eth0 up
+#interfaccia verso Switch2
+ip addr add 198.51.201.254/24 dev eth1
+ip link set eth1 up
+
+ip route add default via 198.51.201.1
+ip route add 10.250.0.0/24 via 172.30.0.1
+
+/etc/firewall.sh
+sysctl -w net.ipv4.ip_forward=1
+
+service ipsec restart
+
+sleep 30
+
+swanctl --load-creds
+swanctl --load-conns
+swanctl --initiate --child net-net
+
+exit 0

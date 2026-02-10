@@ -1,0 +1,26 @@
+#! /bin/bash
+
+sleep 10
+#interfaccia verso R101
+ip addr add 203.0.113.2/30 dev eth0
+ip link set eth0 up
+#interfaccia verso client-A1
+ip addr add 10.10.1.1/24 dev eth1
+ip link set eth1 up
+#abilita routing
+sysctl -w net.ipv4.ip_forward=1
+
+ip route add default via 203.0.113.1
+
+
+
+
+
+service ipsec restart
+
+sleep 30
+
+swanctl --load-creds
+swanctl --load-conns
+swanctl --initiate --child net-net
+exit 0

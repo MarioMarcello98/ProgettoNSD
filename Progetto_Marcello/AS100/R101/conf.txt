@@ -1,0 +1,50 @@
+Current configuration:
+!
+frr version 10.5.0
+frr defaults datacenter
+hostname R101
+log syslog informational
+service integrated-vtysh-config
+!
+ip route 10.10.1.0/24 203.0.113.2
+!
+interface eth0
+ ip address 203.0.113.1/30
+exit
+!
+interface eth1
+ ip address 10.0.0.1/30
+exit
+!
+interface eth2
+ ip address 10.0.0.5/30
+exit
+!
+interface lo
+ ip address 1.1.1.1/32
+exit
+!
+router bgp 100
+ bgp router-id 1.1.1.1
+ neighbor 2.2.2.2 remote-as 100
+ neighbor 2.2.2.2 update-source 1.1.1.1
+ neighbor 3.3.3.3 remote-as 100
+ neighbor 3.3.3.3 update-source 1.1.1.1
+ !
+ address-family ipv4 unicast
+  network 10.10.1.0/24
+  neighbor 2.2.2.2 next-hop-self
+  neighbor 3.3.3.3 next-hop-self
+ exit-address-family
+exit
+!
+router ospf
+ ospf router-id 1.1.1.1
+ network 1.1.1.1/32 area 0
+ network 10.0.0.0/30 area 0
+ network 10.0.0.4/30 area 0
+ network 192.168.10.0/24 area 0
+ network 203.0.113.0/30 area 0
+exit
+!
+end

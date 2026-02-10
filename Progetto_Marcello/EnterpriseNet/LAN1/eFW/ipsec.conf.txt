@@ -1,0 +1,32 @@
+LAN3-LAN1 {
+
+        local_addrs = 198.51.201.254
+        remote_addrs = 198.51.100.2
+
+        local {
+                auth = psk
+                id = site2
+        }
+
+        remote {
+                auth = psk
+                id = site1
+        }
+
+        children {
+
+                net-net {
+                        local_ts = 172.30.0.0/24
+                        remote_ts = 10.30.30.0/24
+
+                        rekey_time = 5400
+                        rekey_bytes = 500000000
+                        rekey_packets = 1000000
+                        esp_proposals = aes128gcm128-x25519
+                        }
+                }
+                version=2
+                mobike = no
+                reauth_time = 10800
+                proposals = aes128-sha256-x25519
+        }

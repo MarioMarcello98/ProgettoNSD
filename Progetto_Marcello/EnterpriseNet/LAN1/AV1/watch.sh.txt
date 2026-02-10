@@ -1,0 +1,5 @@
+#! /bin/bash
+while true; do
+        /etc/malware_pipeline/scripts/scan.sh || true
+        sleep 1
+done

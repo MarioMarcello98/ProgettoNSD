@@ -1,0 +1,126 @@
+
+#!/bin/bash
+set -euo pipefail
+
+BASE="/etc/malware_pipeline"
+WORK="$BASE/work"
+INBOX="$BASE/central/inbox"
+REPORTS="$BASE/central/reports"
+LOG="$BASE/logs/scan_once.log"
+
+KEY="$BASE/ssh/central_to_av"
+KNOWN="$BASE/ssh/known_hosts"
+
+AVS_DEFAULT=("172.30.0.10" "172.30.0.11" "172.30.0.12")
+WAIT_DEFAULT=240
+
+usage() {
+  echo "Uso: scan_once <file_da_scansionare> [--wait SECONDI] [--avs ip1,ip2,ip3]"
+}
+
+[[ $# -lt 1 ]] && { usage; exit 1; }
+
+SAMPLE="$1"; shift || true
+WAIT="$WAIT_DEFAULT"
+AVS_CSV=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --wait) WAIT="$2"; shift 2;;
+    --avs)  AVS_CSV="$2"; shift 2;;
+    *) echo "Argomento sconosciuto: $1"; usage; exit 1;;
+  esac
+done
+
+[[ -f "$SAMPLE" ]] || { echo "File non trovato: $SAMPLE"; exit 1; }
+
+mkdir -p "$WORK" "$INBOX/av1" "$INBOX/av2" "$INBOX/av3" "$REPORTS" "$(dirname "$LOG")" "$(dirname "$KNOWN")"
+touch "$LOG"
+
+
+if [[ -n "$AVS_CSV" ]]; then
+  IFS=',' read -r -a AVS <<< "$AVS_CSV"
+else
+  AVS=("${AVS_DEFAULT[@]}")
+fi
+
+
+SSH_OPTS="-i $KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=$KNOWN -o ConnectTimeout=5"
+
+base="$(basename "$SAMPLE")"
+ts="$(date +%Y%m%d_%H%M%S)"
+job="${ts}_${base}"
+
+echo "[scan_once] started $(date) job=$job sample=$SAMPLE" | tee -a "$LOG"
+
+echo "[1/4] Copy sample -> WORK"
+cp -f "$SAMPLE" "$WORK/$job"
+
+echo "[2/4] Dispatch -> AVs"
+
+
+idx=1
+for ip in "${AVS[@]}"; do
+  echo "  - sending to $ip (av$idx)"
+  scp $SSH_OPTS "$WORK/$job" "root@${ip}:/etc/malware_pipeline/incoming/$job" || {
+    echo "  ! scp fallito verso $ip" | tee -a "$LOG"
+    exit 1
+  }
+  idx=$((idx+1))
+done
+
+echo "[3/4] Wait results (timeout ${WAIT}s)"
+deadline=$(( $(date +%s) + WAIT ))
+
+
+need_ok=0
+while true; do
+  ok=0
+  idx=1
+  for ip in "${AVS[@]}"; do
+    if [[ -f "$INBOX/av${idx}/${job}.report.txt" ]]; then
+      ok=$((ok+1))
+    fi
+    idx=$((idx+1))
+  done
+
+  if [[ $ok -eq ${#AVS[@]} ]]; then
+    need_ok=1
+    break
+  fi
+
+  now=$(date +%s)
+  if [[ $now -ge $deadline ]]; then
+    break
+  fi
+  sleep 1
+done
+
+if [[ $need_ok -ne 1 ]]; then
+  echo "Timeout: non sono arrivati tutti i risultati. Controlla cosa è arrivato:" | tee -a "$LOG"
+  ls -lah "$INBOX/av1" "$INBOX/av2" "$INBOX/av3" | tee -a "$LOG"
+  exit 1
+fi
+
+echo "[4/4] Aggregate report"
+run_dir="$REPORTS/run_${ts}"
+mkdir -p "$run_dir"
+
+
+AGG="$BASE/central/central_aggregate.sh"
+if [[ -x "$AGG" ]]; then
+  "$AGG" "$job" "$run_dir" | tee -a "$LOG"
+else
+
+  echo "Aggregator non trovato/eseguibile: $AGG" | tee -a "$LOG"
+fi
+
+echo ""
+echo "=== RISULTATO FINALE ==="
+if ls "$run_dir"/summary_*.txt >/dev/null 2>&1; then
+  cat "$run_dir"/summary_*.txt
+else
+  echo "Run dir: $run_dir"
+  echo "Contenuto:"
+  ls -lah "$run_dir"
+fi

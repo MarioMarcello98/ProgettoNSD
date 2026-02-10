@@ -1,0 +1,19 @@
+#! /bin/bash
+
+#interfaccia verso switch2
+ip addr add 172.30.0.11/24 dev eth0
+ip link set eth0 up
+
+ip route add default via 172.30.0.254
+ip route add 10.250.0.0/24 via 172.30.0.1
+
+echo "nameserver 198.51.201.10" > /etc/resolv.conf
+ù
+mkdir -p /run/sshd
+chmod 755 /run/sshd
+/usr/sbin/sshd
+
+sleep 5
+nohup /etc/malware_pipeline/scripts/watch.sh /etc/malware_pipeline/logs/watch.log 2>&1 &
+
+exit 0

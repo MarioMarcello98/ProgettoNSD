@@ -1,0 +1,10 @@
+eapol_version=3
+ap_scan=0
+
+network={
+        key_mgmt=NONE
+        eapol_flags=0
+        macsec_policy=1
+        mka_cak=00112233445566778899aabbccddeeff
+        mka_ckn=00112233445566778899aabbccddee00112233445566778899aabbccddeeffff
+}

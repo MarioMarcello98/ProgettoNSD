@@ -1,0 +1,31 @@
+#! /bin/bash
+
+iptables -F
+
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
+iptables -P OUTPUT DROP
+
+iptables -A FORWARD -s 172.30.0.0/24 -d 10.30.30.10 -m conntrack --ctstate NEW -j ACCEPT
+iptables -A FORWARD -s 10.30.30.10 -d 172.30.0.0/24 -m conntrack --ctstate NEW -j ACCEPT
+
+iptables -A INPUT -i lo -j ACCEPT
+iptables -A OUTPUT -o lo -j ACCEPT
+
+iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+iptables -A INPUT -m policy --pol ipsec --dir in -j ACCEPT
+iptables -A FORWARD -m policy --pol ipsec --dir in -j ACCEPT
+iptables -A FORWARD -m policy --pol ipsec --dir out -j ACCEPT
+
+iptables -A INPUT -p udp -s 198.51.100.2 --dport 500 -j ACCEPT
+iptables -A INPUT -p udp -s 198.51.100.2 --dport 4500 -j ACCEPT
+iptables -A OUTPUT -p udp -d 198.51.100.2 --dport 500 -j ACCEPT
+iptables -A OUTPUT -p udp -d 198.51.100.2 --dport 4500 -j ACCEPT
+iptables -A INPUT -p esp -s 198.51.100.2 -j ACCEPT
+iptables -A OUTPUT -p esp -d 198.51.100.2 -j ACCEPT
+
+iptables -A FORWARD -s 10.250.0.0/24 -j ACCEPT
+iptables -A FORWARD -d 10.250.0.0/24 -j ACCEPT

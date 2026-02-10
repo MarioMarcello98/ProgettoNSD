@@ -1,0 +1,15 @@
+#! /bin/bash
+
+#interfaccia verso switch4
+ip addr add 10.250.0.1/24 dev eth0
+ip link set eth0 up
+#interfaccia verso Switch3
+ip addr add 172.30.0.1/24 dev eth1
+ip link set eth1 up
+
+ip route add default via 172.30.0.254
+sysctl -w net.ipv4.ip_forward=1
+
+
+/etc/firewall.sh
+exit 0

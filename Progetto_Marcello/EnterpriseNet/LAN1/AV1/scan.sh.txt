@@ -1,0 +1,46 @@
+
+#! /bin/bash
+set -euo pipefail
+
+find /etc/malware_pipeline/results -type f -delete
+find /etc/malware_pipeline/logs -type f -delete
+
+CENTRAL_IP="10.30.30.10"
+REMOTE_DIR="/etc/malware_pipeline/central/inbox/av1"
+KEY="/etc/malware_pipeline/keys/av1_to_central"
+
+INCOMING="/etc/malware_pipeline/incoming"
+WORK="/etc/malware_pipeline/work"
+LOG="/etc/malware_pipeline/logs/scan.log"
+OUT="/etc/malware_pipeline/results"
+
+mkdir -p  "$WORK" "$INCOMING" "$OUT" "$(dirname "$LOG")"
+
+echo "[scan] started $(date)" >> "$LOG"
+
+
+shopt -s nullglob
+for f in "$INCOMING"/*; do
+        [ -f "$f" ] || continue
+        base="$(basename "$f")"
+        ts="$(date '+%Y%m%d_%H%M%S')"
+        job="${base}"
+
+        echo "[scan] processing $base -> $job" >> "$LOG"
+
+        mv -f "$f" "$WORK/$job"
+        report="$OUT/${job}.report.txt"
+
+        if command -v clamscan >/dev/null 2>&1; then
+                clamscan --no-summary "$WORK/$job" > "$report" 2>&1
+                rc=$?
+        else
+                echo "ERROR: clamscan not found" > "$report"
+                rc=2
+        fi
+
+        echo "[scan] rc=$rc job=$job" >> "&LOG"
+
+        scp -i /etc/malware_pipeline/keys/av1_to_central -o StrictHostKeyChecking=no "$report" root@10.30.30.10:/etc/malware_pipeline/central/inbox/av1
+
+done

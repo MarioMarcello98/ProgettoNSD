@@ -1,0 +1,179 @@
+
+#! /usr/bin/env bash
+set -euo pipefail
+LOCK="/var/lock/central_aggregate.lock"
+exec 9>"$LOCK"
+if ! flock -n 9; then
+        echo "[central] already running, exit."
+        exit 0
+fi
+CENTRAL_ROOT="/etc/malware_pipeline/central"
+INBOX="${CENTRAL_ROOT}/inbox"
+REPORTS="${CENTRAL_ROOT}/reports"
+ARCHIVE="${CENTRAL_ROOT}/archive"
+LOG="${CENTRAL_ROOT}/logs/central_aggregate.log"
+
+mkdir -p "$REPORTS" "$ARCHIVE" "$(dirname "$LOG")"
+
+ts="$(date '+%Y%m%d_%H%M%S')"
+run_dir="${REPORTS}/run_${ts}"
+mkdir -p "$run_dir"
+
+
+echo "[central] run started $(date -u)" >> "$LOG"
+
+
+total=0
+clean=0
+infected=0
+errors=0
+
+# ClamAV
+analyze_clamav() {
+  local f="$1"
+  local status="CLEAN"
+  local sig=""
+  local warn="0"
+
+  if grep -qiE "No supported database files found|Can't open file or directory:" "$f"; then
+    status="ERROR"
+  fi
+
+  if grep -qE " FOUND$" "$f"; then
+    status="INFECTED"
+    sig="$(grep -E " FOUND$" "$f" | tail -n1 | sed -E 's/.*: (.*) FOUND$/\1/')"
+  fi
+
+  if grep -qiE "warning" "$f"; then warn="1"; fi
+
+  echo "$status|$sig|$warn"
+}
+
+
+# YARA
+analyze_yara() {
+  local f="$1"
+  local status="CLEAN"
+  local sig=""
+  local warn="0"
+
+  if grep -qi "warning" "$f"; then warn="1"; fi
+
+  if grep -Eq '^[A-Za-z0-9_]+[[:space:]]+/' "$f"; then
+    status="INFECTED"
+    sig="$(grep -E '^[A-Za-z0-9_]+' "$f" | head -n1 | awk '{print $1}')"
+  fi
+
+  echo "$status|$sig|$warn"
+}
+
+# MALDET
+
+analyze_maldet() {
+  local f="$1"
+  local status="CLEAN"
+  local sig=""
+  local warn="0"
+
+  if grep -qiE "warning" "$f"; then warn="1"; fi
+
+  if [[ ! -s "$f" ]]; then
+        echo "ERROR||0"
+        return
+  fi
+
+  if grep -Eqi 'hits:[[:space:]]*[1-9]' "$f"; then
+    status="INFECTED"
+    sig="$(grep -Ei 'hits:' "$f" | head -n1 | tr -s ' ' | sed 's/^ *//')"
+  fi
+
+  echo "$status|$sig|$warn"
+}
+
+analyze_report() {
+  local f="$1"
+
+  case "$f" in
+    */inbox/av1/*) analyze_clamav "$f" ;;
+    */inbox/av2/*) analyze_yara "$f" ;;
+    */inbox/av3/*) analyze_maldet "$f" ;;
+    *)
+      echo "ERROR|unknown_report_type|0"
+      ;;
+  esac
+}
+
+shopt -s nullglob
+
+report_bundle="${run_dir}/alert_bundle_${ts}.txt"
+bundle_tmp="${run_dir}/.bundle_tmp_${ts}.txt"
+: > "$bundle_tmp"
+
+total=0
+clean=0
+nonclean=0
+
+for av_dir in "${INBOX}"/*; do
+  [[ -d "$av_dir" ]] || continue
+  av_name="$(basename "$av_dir")"
+
+  for rf in "$av_dir"/*.report.txt; do
+    [[ -f "$rf" ]] || continue
+    total=$((total+1))
+
+
+    case "$av_name" in
+      av1) result="$(analyze_clamav "$rf")" ;;
+      av2) result="$(analyze_yara   "$rf")" ;;
+      av3) result="$(analyze_maldet "$rf")" ;;
+      *)   result="UNKNOWN|unknown_av_dir:${av_name}|0" ;;
+    esac
+
+    status="${result%%|*}"
+    rest="${result#*|}"
+    signature="${rest%%|*}"
+    warn="${rest##*|}"
+
+    if [[ "$status" == "CLEAN" ]]; then
+      clean=$((clean+1))
+    else
+      nonclean=$((nonclean+1))
+      {
+        echo "============================================================"
+        echo "[${av_name}] file=$(basename "$rf") status=${status} warn=${warn} sig=${signature}"
+        echo "path=${rf}"
+        echo "------------------------------------------------------------"
+        cat "$rf"
+        echo
+      } >> "$bundle_tmp"
+    fi
+
+
+    arch_dir="${ARCHIVE}/${av_name}/$(date '+%Y%m%d')"
+    mkdir -p "$arch_dir"
+    mv -f "$rf" "${arch_dir}/$(basename "$rf")"
+
+    echo "[central] processed ${av_name}/$(basename "$rf") -> ${status} warn=${warn} sig=${signature}" >> "$LOG"
+  done
+done
+
+{
+  echo "Central bundle - ${ts} (UTC)"
+  echo "INBOX: ${INBOX}"
+  echo
+  echo "TOTAL:    ${total}"
+  echo "CLEAN:    ${clean}"
+  echo "NONCLEAN: ${nonclean}"
+  echo
+
+  if (( nonclean == 0 )); then
+    echo "All clean"
+  else
+    echo "NON CLEAN reports"
+    echo "==================== REPORTS ===================="
+    cat "$bundle_tmp"
+  fi
+} > "$report_bundle"
+
+rm -f "$bundle_tmp"
+echo "[central] bundle created: $report_bundle (nonclean=${nonclean})" >> "$LOG"

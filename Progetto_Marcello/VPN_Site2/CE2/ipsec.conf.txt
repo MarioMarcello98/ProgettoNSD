@@ -1,0 +1,32 @@
+      gw-gw {
+
+        local_addrs = 203.0.113.6
+        remote_addrs = 203.0.113.2
+
+        local {
+                auth = psk
+                id = site2
+        }
+
+        remote {
+                auth = psk
+                id = site1
+        }
+
+        children {
+
+                net-net {
+                        local_ts = 172.16.20.0/24
+                        remote_ts = 10.10.1.0/24
+
+                        rekey_time = 5400
+                        rekey_bytes = 500000000
+                        rekey_packets = 1000000
+                        esp_proposals = aes128gcm128-x25519
+                        }
+                }
+                version=2
+                mobike = no
+                reauth_time = 10800
+                proposals = aes128-sha256-x25519
+        }
